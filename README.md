@@ -11,8 +11,9 @@
 1. Open [script.google.com](https://script.google.com), create a project, and replace its code with **`Code.gs`** and **`appsscript.json`** from this repo. Turn on: Project settings → **Show “appsscript.json” manifest file**.
 2. Under **Services**, confirm **Google Calendar API** is enabled (the manifest turns it on; `clasp push` keeps it).
 3. **Project settings → Script properties:** add **`DESTINATION_CALENDAR_ID`** = the calendar ID where copies go (Calendar settings → *Integrate calendar* — often looks like `something@group.calendar.google.com`, or `primary` for your main calendar).
-4. **Deploy → Test deployments → Install** so the add-on is available to your account in Calendar.
-5. In **Google Calendar**, open an event, open the add-on from the side panel, click **Copy to secondary & decline here**.
+4. **Optional — same Script properties:** **`DECLINE_COMMENT`** = text stored as the Calendar API attendee response comment when you decline the original (trimmed; values longer than 2000 characters are truncated). Omit this property to decline without a comment.
+5. **Deploy → Test deployments → Install** so the add-on is available to your account in Calendar.
+6. In **Google Calendar**, open an event, open the add-on from the side panel, click **Copy to secondary & decline here**.
 
 If anything fails, see [Troubleshooting](#troubleshooting) below.
 
@@ -35,7 +36,7 @@ If anything fails, see [Troubleshooting](#troubleshooting) below.
 - Shows a small card when you open an event.
 - On button click: reads the event, **inserts a copy** on `DESTINATION_CALENDAR_ID` with title, time (including all-day), location, reminders if present, and description.
 - If there is a Google Meet link, appends **`Google Meet: <url>`** to the description when that URL is not already there (link is taken from `hangoutLink` or the video entry point in `conferenceData`).
-- Patches **your** attendee row on the **original** to `declined` with **`sendUpdates: 'none'`** so others are not emailed by that change.
+- Patches **your** attendee row on the **original** to `declined` with **`sendUpdates: 'none'`** so others are not emailed by that change. If **`DECLINE_COMMENT`** is set in Script properties, that PATCH also sets **`attendees[].comment`** on your row so organizers can see the note in the guest list (still no extra email from `sendUpdates: 'none'`).
 
 **Does not:**
 

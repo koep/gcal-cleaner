@@ -3,6 +3,7 @@
  * Meet link preserved in description) and decline your RSVP on the original.
  *
  * Set DESTINATION_CALENDAR_ID in Apps Script: Project Settings → Script properties (see README).
+ * Optional: DECLINE_COMMENT — attendee response note on decline (see README).
  */
 
 /**
@@ -43,6 +44,22 @@ function assertSafeId_(label, value) {
   if (!s) throw new Error('Missing ' + label + '.');
   if (s.length > 1024) throw new Error('Invalid ' + label + '.');
   if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(s)) throw new Error('Invalid ' + label + '.');
+  return s;
+}
+
+/**
+ * Optional `attendees[].comment` for decline PATCH from script property DECLINE_COMMENT.
+ *
+ * @returns {string|null}
+ */
+function getOptionalDeclineComment_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('DECLINE_COMMENT');
+  if (raw == null) return null;
+  var s = String(raw).trim();
+  if (!s) return null;
+  s = s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
+  if (!s) return null;
+  if (s.length > 2000) s = s.substring(0, 2000);
   return s;
 }
 
@@ -117,7 +134,7 @@ function onEventOpen(e) {
         CardService.newCardSection()
           .addWidget(
             CardService.newTextParagraph().setText(
-              'Copy this event to your secondary calendar (script property), keep the same Meet link in the description, then set your RSVP to declined on this calendar.'
+              'Copy this event to your secondary calendar (script property), keep the same Meet link in the description, then set your RSVP to declined on this calendar. Optional script property DECLINE_COMMENT adds a note organizers can see on your decline.'
             )
           )
           .addWidget(
@@ -247,6 +264,7 @@ function copyEventToSecondaryAndDecline(e) {
  */
 function declineOnPrimary_(calendarId, eventId) {
   var event = Calendar.Events.get(calendarId, eventId);
+  var declineComment = getOptionalDeclineComment_();
   var userEmail = Session.getActiveUser().getEmail().toLowerCase();
   var attendees = event.attendees;
   if (!attendees || !attendees.length) {
@@ -259,7 +277,7 @@ function declineOnPrimary_(calendarId, eventId) {
     var isSelf = a.self === true;
     var emailMatch = a.email && a.email.toLowerCase() === userEmail;
     if (isSelf || emailMatch) {
-      updated.push(shallowCopyAttendeeDeclined_(a));
+      updated.push(shallowCopyAttendeeDeclined_(a, declineComment));
       changed = true;
     } else {
       updated.push(a);
@@ -269,9 +287,9 @@ function declineOnPrimary_(calendarId, eventId) {
     return false;
   }
   Calendar.Events.patch(
+    { attendees: updated },
     calendarId,
     eventId,
-    { attendees: updated },
     { sendUpdates: 'none' }
   );
   return true;
@@ -279,10 +297,14 @@ function declineOnPrimary_(calendarId, eventId) {
 
 /**
  * @param {GoogleAppsScript.Calendar.Schema.EventAttendee} a
+ * @param {string|null|undefined} optionalComment
  * @returns {GoogleAppsScript.Calendar.Schema.EventAttendee}
  */
-function shallowCopyAttendeeDeclined_(a) {
+function shallowCopyAttendeeDeclined_(a, optionalComment) {
   var o = JSON.parse(JSON.stringify(a));
   o.responseStatus = 'declined';
+  if (optionalComment != null && optionalComment !== '') {
+    o.comment = optionalComment;
+  }
   return o;
 }
