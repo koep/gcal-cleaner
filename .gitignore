@@ -1,0 +1,28 @@
+# --- Cursor / IDE ---
+.cursor/
+*.code-workspace
+
+# --- clasp (links this repo to a Google Apps Script project) ---
+.clasp.json
+.clasprc.json
+
+# --- Local env & secrets ---
+.env
+.env.*
+!.env.example
+*credentials*.json
+client_secret*.json
+token.json
+service-account*.json
+
+# --- Logs & caches ---
+*.log
+npm-debug.log*
+.yarn/
+
+# --- Dependencies (if you add Node tooling later) ---
+node_modules/
+
+# --- OS ---
+.DS_Store
+Thumbs.db

@@ -1,0 +1,31 @@
+{
+  "timeZone": "Europe/Berlin",
+  "dependencies": {
+    "enabledAdvancedServices": [
+      {
+        "userSymbol": "Calendar",
+        "version": "v3",
+        "serviceId": "calendar"
+      }
+    ]
+  },
+  "exceptionLogging": "STACKDRIVER",
+  "runtimeVersion": "V8",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/calendar.addons.execute",
+    "https://www.googleapis.com/auth/calendar.addons.current.event.read",
+    "https://www.googleapis.com/auth/calendar"
+  ],
+  "addOns": {
+    "common": {
+      "name": "gcal-cleaner",
+      "logoUrl": "https://www.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png"
+    },
+    "calendar": {
+      "eventOpenTrigger": {
+        "runFunction": "onEventOpen"
+      },
+      "currentEventAccess": "READ"
+    }
+  }
+}
