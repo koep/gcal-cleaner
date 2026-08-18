@@ -34,17 +34,31 @@ If anything fails, see [Troubleshooting](#troubleshooting) below.
 **Does:**
 
 - Shows a small card when you open an event.
-- On button click: reads the event, **inserts a copy** on `DESTINATION_CALENDAR_ID` with title, time (including all-day), location, reminders if present, and description.
+- On button click: reads the event, then either **inserts a new copy** on `DESTINATION_CALENDAR_ID` (title, time including all-day, location, reminders if present, and description) or, if a copy already exists for this event, **updates that copy in place** instead of creating a duplicate (see [Updates and duplicates](#updates-and-duplicates)).
 - If there is a Google Meet link, appends **`Google Meet: <url>`** to the description when that URL is not already there (link is taken from `hangoutLink` or the video entry point in `conferenceData`).
-- Patches **your** attendee row on the **original** to `declined` with **`sendUpdates: 'none'`** so others are not emailed by that change. If **`DECLINE_COMMENT`** is set in Script properties, that PATCH also sets **`attendees[].comment`** on your row so organizers can see the note in the guest list (still no extra email from `sendUpdates: 'none'`).
+- Patches **your** attendee row on the **original** to `declined` with **`sendUpdates: 'none'`** so others are not emailed by that change. This runs every time you click, so it also re-declines after an organizer edit resets your RSVP. If **`DECLINE_COMMENT`** is set in Script properties, that PATCH also sets **`attendees[].comment`** on your row so organizers can see the note in the guest list (still no extra email from `sendUpdates: 'none'`).
 
 **Does not:**
 
-- Run on a schedule or scan your calendars automatically.
+- Run on a schedule or scan your calendars automatically — sync only happens when **you** reopen the event and click the button again.
 - Copy the guest list to the secondary event (by design).
-- Sync changes when the organizer edits the original.
+- Auto-propagate an organizer's edit to a **whole recurring series** you've already copied — each occurrence has its own copy, and each one only updates when you reopen that specific occurrence.
 - Expand **recurring** series — it copies **only the instance** you opened.
 - Create a new Meet conference on the copy; you get the **same join URL in text**, not necessarily the same chip UI as on the original.
+
+---
+
+## Updates and duplicates
+
+Each copy is tagged with a hidden private extended property (a hash of the source calendar + event ID). Clicking the button:
+
+1. Looks up the destination calendar for a copy already tagged with that event.
+2. **Found:** patches the existing copy's summary/time/location to match the source. The copy's **description is left alone** (only a missing Meet link gets appended) so personal notes you added on the copy survive.
+3. **Not found:** inserts a new tagged copy.
+
+This means clicking the button again — including after the organizer edits the original and resets your RSVP to "needs action" — updates the same copy and re-declines, instead of creating a second one.
+
+**Recurring events:** a recurring instance has its own stable per-occurrence event ID, so each occurrence you open gets (and later updates) its own copy. If the organizer edits the whole series, previously-copied occurrences won't update until you reopen each of them — there's no series-wide sync, since the add-on only runs when you open an event, not on a schedule.
 
 ---
 

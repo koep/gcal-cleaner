@@ -78,11 +78,54 @@ function extractMeetUrl_(event) {
   return null;
 }
 
+/** Private extended-property key used to tag a copy with its source event. */
+var SOURCE_KEY_PROPERTY_ = 'gcalCleanerSourceKey';
+
+/**
+ * Builds a fixed-length (SHA-256 hex) tag linking a copy to its source event.
+ * Hashing keeps the value well under Calendar's private extended-property
+ * length limit regardless of how long the source calendar/event IDs are.
+ *
+ * @param {string} calendarId
+ * @param {string} eventId
+ * @returns {string}
+ */
+function buildSourceKey_(calendarId, eventId) {
+  var raw = calendarId + '|' + eventId;
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < bytes.length; i++) {
+    var b = bytes[i];
+    if (b < 0) b += 256;
+    hex += ('0' + b.toString(16)).slice(-2);
+  }
+  return hex;
+}
+
+/**
+ * Looks up an existing copy in the destination calendar tagged with sourceKey.
+ *
+ * @param {string} destCalendarId
+ * @param {string} sourceKey
+ * @returns {GoogleAppsScript.Calendar.Schema.Event|null}
+ */
+function findExistingCopy_(destCalendarId, sourceKey) {
+  var resp = Calendar.Events.list(destCalendarId, {
+    privateExtendedProperty: [SOURCE_KEY_PROPERTY_ + '=' + sourceKey],
+    showDeleted: false,
+    singleEvents: true,
+    maxResults: 1,
+  });
+  if (resp && resp.items && resp.items.length) return resp.items[0];
+  return null;
+}
+
 /**
  * @param {GoogleAppsScript.Calendar.Schema.Event} event
+ * @param {string} sourceKey
  * @returns {GoogleAppsScript.Calendar.Schema.Event}
  */
-function buildPersonalCopyPayload_(event) {
+function buildPersonalCopyPayload_(event, sourceKey) {
   var meetUrl = extractMeetUrl_(event);
   var description = event.description ? String(event.description) : '';
   if (meetUrl && description.indexOf(meetUrl) === -1) {
@@ -97,10 +140,42 @@ function buildPersonalCopyPayload_(event) {
     start: event.start,
     end: event.end,
     description: description,
+    extendedProperties: { private: {} },
   };
+  body.extendedProperties.private[SOURCE_KEY_PROPERTY_] = sourceKey;
   if (event.location) body.location = event.location;
   if (event.reminders) body.reminders = event.reminders;
   return body;
+}
+
+/**
+ * Updates an existing copy's schedule/title/location to match the source event.
+ * Deliberately leaves the copy's description alone (beyond appending a missing
+ * Meet link) so personal notes added on the copy are never clobbered.
+ *
+ * @param {string} destCalendarId
+ * @param {GoogleAppsScript.Calendar.Schema.Event} existingCopy
+ * @param {GoogleAppsScript.Calendar.Schema.Event} sourceEvent
+ */
+function updateExistingCopy_(destCalendarId, existingCopy, sourceEvent) {
+  var meetUrl = extractMeetUrl_(sourceEvent);
+  var description = existingCopy.description ? String(existingCopy.description) : '';
+  if (meetUrl && description.indexOf(meetUrl) === -1) {
+    description = description
+      ? description + '\n\nGoogle Meet: ' + meetUrl
+      : 'Google Meet: ' + meetUrl;
+  }
+
+  /** @type {GoogleAppsScript.Calendar.Schema.Event} */
+  var patchBody = {
+    summary: sourceEvent.summary,
+    start: sourceEvent.start,
+    end: sourceEvent.end,
+  };
+  if (sourceEvent.location) patchBody.location = sourceEvent.location;
+  if (description !== existingCopy.description) patchBody.description = description;
+
+  Calendar.Events.patch(patchBody, destCalendarId, existingCopy.id, { sendUpdates: 'none' });
 }
 
 /**
@@ -229,11 +304,19 @@ function copyEventToSecondaryAndDecline(e) {
     var event = Calendar.Events.get(sourceCalendarId, eventId);
     if (!event) throw new Error('Event not found.');
 
-    var insertBody = buildPersonalCopyPayload_(event);
-    Calendar.Events.insert(insertBody, destCalendarId, { sendUpdates: 'none' });
+    var sourceKey = buildSourceKey_(sourceCalendarId, eventId);
+    var existingCopy = findExistingCopy_(destCalendarId, sourceKey);
+    var note;
+    if (existingCopy) {
+      updateExistingCopy_(destCalendarId, existingCopy, event);
+      note = 'Updated existing copy on secondary calendar.';
+    } else {
+      var insertBody = buildPersonalCopyPayload_(event, sourceKey);
+      Calendar.Events.insert(insertBody, destCalendarId, { sendUpdates: 'none' });
+      note = 'Copied to secondary calendar.';
+    }
 
     var declined = declineOnPrimary_(sourceCalendarId, eventId);
-    var note = 'Copied to secondary calendar.';
     if (!declined) {
       note +=
         ' Could not set your RSVP to declined (no attendee list or you are not listed as an attendee).';
